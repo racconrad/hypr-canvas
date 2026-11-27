@@ -80,7 +80,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     });
 
     HyprlandAPI::addLuaFunction(PHANDLE, "canvas", "version", [](lua_State* L) -> int {
-        lua_pushstring(L, "hypr-canvas-plugin 0.1.0 (" GIT_COMMIT_HASH ")");
+        lua_pushstring(L, "hypr-canvas-plugin 1.0.0 (" GIT_COMMIT_HASH ")");
         return 1;
     });
 
@@ -126,7 +126,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             g_hookWindowSurfaceAt->hook();
     }
 
-    return {"hypr-canvas-plugin", "Canvas zoom rendering and hit-testing plugin for hypr-canvas", "hypr-canvas", "0.1.0"};
+    return {"hypr-canvas-plugin", "Canvas zoom rendering and hit-testing plugin for hypr-canvas", "hypr-canvas", "1.0.0"};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {
