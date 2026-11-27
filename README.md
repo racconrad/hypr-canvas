@@ -3,6 +3,11 @@
 An infinite canvas for Hyprland. A small Rust daemon keeps a camera over your floating windows and
 moves them through Hyprland's own IPC socket. An optional C++ plugin adds real zoom.
 
+> [!NOTE]
+> **Like niri's scrolling layout, but in two directions.** niri lays windows out on an endless
+> horizontal strip. hypr-canvas gives Hyprland an endless plane: pan and zoom across it on both
+> axes, with free-floating windows that keep their own size and position.
+
 - One thread, one `poll(2)`. With no gesture active it only wakes for a Hyprland event or a command.
 - No `hyprctl` forks, no `input` group, no evdev. The cursor is read over IPC only while you drag.
 - Each camera move is a single `[[BATCH]]` request, so Hyprland animates all windows together.
