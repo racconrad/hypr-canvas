@@ -1,0 +1,10 @@
+[repository]
+name = "hypr-canvas"
+commit_pins = []
+
+[hypr-canvas]
+description = "Zoom for the hypr-canvas infinite canvas: scales floating windows and fixes pointer hit-testing"
+output = "plugin/hypr-canvas.so"
+build = [
+    "make -C plugin all",
+]
