@@ -1,0 +1,26 @@
+# ~/.config/hypr-canvas/config
+# Every key is optional; these are the defaults except where noted.
+
+step = 400        # px for pan and move
+margin = 240      # windows within this distance of the screen stay in sync during a pan
+follow = true     # center on windows focused off screen
+edge = 10         # px from the screen edge where a dragged window pushes the canvas
+speed = 1.6       # cursor to canvas ratio of the desktop drag
+invert = false    # true flips the direction of pan and drag
+zoom_step = 1.25  # multiplier for zoom in/out; must be greater than 1
+zoom_min = 0.25   # see up to 4x more of the canvas
+zoom_max = 2.0
+
+# Presets: replace the values above with one of these.
+#
+# Laptop with a touchpad: small steps, fast desktop drag
+#   step = 250
+#   speed = 2.2
+#
+# Large or high-DPI monitor: many windows on screen, so sync a wider ring
+#   step = 600
+#   margin = 480
+#
+# Overview-heavy use: zoom out further, coarser steps
+#   zoom_min = 0.1
+#   zoom_step = 1.5

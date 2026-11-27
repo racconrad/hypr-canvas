@@ -100,6 +100,25 @@ Lua config docs for the exact syntax of your version).
 Focusing a window that is mostly off screen (launcher, notification, `look`) centers the camera on it.
 Only floating, non-fullscreen windows take part. Each workspace has its own camera and zoom.
 
+## Examples
+
+Ready-to-copy files live in [`examples/`](examples/):
+
+- [`examples/hyprland.lua`](examples/hyprland.lua): full Hyprland setup with autostart, float rule, navigation, zoom, mouse and scroll binds.
+- [`examples/config`](examples/config): the daemon config with presets for a laptop, a large monitor and zoom-heavy use.
+
+Other things you can do with the commands:
+
+    # Print the state, for a status bar or a script
+    hypr-canvas status
+    # workspace=2 offset=-800,0 windows=5 zoom=0.8
+
+    # Jump around from a script or a launcher
+    hypr-canvas home && hypr-canvas zoom set 0.5
+
+    # Stop the daemon
+    hypr-canvas quit
+
 ## Config
 
 `~/.config/hypr-canvas/config`, `key = value`:
