@@ -7,7 +7,7 @@ PREFIX ?= $(HOME)/.local
 PLUGIN_DIR ?= $(PREFIX)/lib/hypr-canvas
 
 .DEFAULT_GOAL := help
-.PHONY: help check build plugin install install-plugin clean
+.PHONY: help check test-plugin build plugin install install-plugin clean
 
 help: ## List the targets and their arguments
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -16,6 +16,9 @@ help: ## List the targets and their arguments
 
 check: ## Run the unit and IPC tests
 	cargo test
+
+test-plugin: plugin ## Render zoomed windows in a nested Hyprland and check pixels (opens a window for a few seconds)
+	tests/plugin/run.sh
 
 build: ## Build the daemon (target/release/hypr-canvas)
 	cargo build --release
