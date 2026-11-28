@@ -9,8 +9,7 @@
 #include <hyprland/src/state/MonitorState.hpp>
 
 #include <dlfcn.h>
-#include <lauxlib.h>
-#include <lua.h>
+#include <lua.hpp>
 #include <string>
 
 static HANDLE PHANDLE = nullptr;
