@@ -14,22 +14,28 @@ cat >"$TMP/h.lua" <<EOF
 local REAL = ${REAL:-false}
 EOF
 cat >>"$TMP/h.lua" <<'EOF'
-hl.monitor({ output = "", mode = "preferred", position = "0x0", scale = 1 })
+hl.monitor({ output = "", mode = "1600x900@60", position = "0x0", scale = 1 })
 hl.config({
-    general = { gaps_in = 0, gaps_out = 0, border_size = 0 },
+    general = { gaps_in = 0, gaps_out = 0, border_size = REAL and 2 or 0 },
     decoration = REAL and { rounding = 0, shadow = { enabled = true, range = 18, render_power = 3 }, blur = { enabled = true, size = 4, passes = 2, new_optimizations = true, ignore_opacity = true } }
         or { rounding = 0, shadow = { enabled = false }, blur = { enabled = false } },
-    animations = { enabled = false },
+    animations = { enabled = REAL },
     misc = { disable_hyprland_logo = true, disable_splash_rendering = true, background_color = 0xff202020 },
 })
+if REAL then -- the window animations of a real desktop: a spring on every move
+    hl.curve("easy", { type = "spring", mass = 1, stiffness = 238.1191, damping = 24.21279333 })
+    hl.animation({ leaf = "windows", enabled = true, speed = 10, spring = "easy" })
+    hl.animation({ leaf = "windowsIn", enabled = true, speed = 9, spring = "easy", style = "popin 87%" })
+end
 hl.window_rule({ name = "float", match = { class = ".*" }, float = true })
+hl.bind("mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.window_rule({ name = "nomax", match = { class = ".*" }, suppress_event = "maximize fullscreen" })
 EOF
 
 before=$(ls "$RT/hypr" 2>/dev/null; ls "$RT" | grep '^wayland-[0-9]*$')
-Hyprland -c "$TMP/h.lua" --i-am-really-stupid >"$TMP/hl.log" 2>&1 &
+AQ_BACKENDS=headless Hyprland -c "$TMP/h.lua" --i-am-really-stupid >"$TMP/hl.log" 2>&1 &
 HPID=$!
-cleanup() { pkill -f "kitty --class t[AB]" 2>/dev/null; kill $HPID 2>/dev/null; wait $HPID 2>/dev/null; rm -rf "$TMP"; }
+cleanup() { pkill -f "kitty --class t[ABC]" 2>/dev/null; kill $HPID 2>/dev/null; wait $HPID 2>/dev/null; rm -rf "$TMP"; }
 trap cleanup EXIT
 
 for _ in $(seq 40); do
@@ -48,6 +54,38 @@ size() { hc monitors -j | python3 -c 'import json,sys;m=json.load(sys.stdin)[0];
 # the nested output follows its host window, which animates open
 prev=""; for _ in $(seq 40); do cur=$(size); [ "$cur" = "$prev" ] && break; prev=$cur; sleep 0.5; done
 read -r W H <<<"$cur"
+# A virtual pointer on the nested compositor (wlr-virtual-pointer), fed through a fifo.
+PTR_OK=
+if (cd "$ROOT/tests/plugin" && wayland-scanner client-header vptr.xml "$TMP/vptr-client.h" && wayland-scanner private-code vptr.xml "$TMP/vptr-code.c" &&
+    gcc -I"$TMP" -o "$TMP/vptr" vptr.c "$TMP/vptr-code.c" $(pkg-config --cflags --libs wayland-client)) 2>/dev/null; then
+    mkfifo "$TMP/ptr"; WAYLAND_DISPLAY=$ND "$TMP/vptr" <"$TMP/ptr" & exec 9>"$TMP/ptr"; PTR_OK=1
+fi
+ptr() { echo "$@" >&9; sleep 0.05; }
+at() { ptr abs "$1" "$2" "$W" "$H"; }
+winpos() { # waits for the window's spring animation to end
+    local cur prev=""
+    for _ in $(seq 40); do
+        cur=$(hc clients -j | python3 -c "import json,sys;c=next(c for c in json.load(sys.stdin) if c['address']=='$1');print(c['at'][0],c['at'][1])")
+        [ "$cur" = "$prev" ] && break; prev=$cur; sleep 0.25
+    done
+    echo "$cur"
+}
+active() { hc activewindow -j | python3 -c "import json,sys;print(json.load(sys.stdin).get('address',''))"; }
+# Drags window $1 by (dx,dy) screen pixels from its drawn center at zoom $2 and checks it follows the cursor.
+drag_test() { # name addr zoom
+    local x y px py f=$3 dx=90 dy=60 nx ny
+    read -r x y <<<"$(winpos "$2")"
+    px=$(sx $f $((x + BW / 2))); py=$(sy $f $((y + BH / 2)))
+    at "$px" "$py"; sleep 0.3
+    ptr down; sleep 0.2
+    for _ in 1 2 3 4 5 6; do ptr rel $((dx / 6)) $((dy / 6)); done
+    sleep 0.3; ptr up; sleep 0.5
+    read -r nx ny <<<"$(winpos "$2")"
+    local ex ey; ex=$(python3 -c "print(round($x + $dx / $f))"); ey=$(python3 -c "print(round($y + $dy / $f))")
+    if [ "${nx:-x}" -ge $((ex - 3)) ] && [ "$nx" -le $((ex + 3)) ] && [ "$ny" -ge $((ey - 3)) ] && [ "$ny" -le $((ey + 3)) ]; then assert "$1" ok
+    else assert "$1" "window went from $x,$y to $nx,$ny, expected $ex,$ey"; fi
+}
+
 CX=$((W / 2)); CY=$((H / 2))
 BW=300; BH=200
 
@@ -101,6 +139,23 @@ assert() { # name condition-result
     if [ "$2" = ok ]; then pass=$((pass + 1)); echo "PASS $1"; else fail=$((fail + 1)); echo "FAIL $1: $2"; fi
 }
 
+# A frame that kept stale pixels differs from the same scene after a forced full redraw (re-sending the zoom damages every monitor).
+shot() { WAYLAND_DISPLAY=$ND grim -t ppm "$1"; }
+stale() { # name: settle, screenshot, force a full redraw, screenshot, compare
+    local prev=""
+    for _ in $(seq 30); do sleep 0.4; shot "$TMP/a.ppm"; [ -n "$prev" ] && cmp -s "$prev" "$TMP/a.ppm" && break; cp "$TMP/a.ppm" "$TMP/p.ppm"; prev=$TMP/p.ppm; done
+    zoom "$ZF"; sleep 0.4; shot "$TMP/b.ppm"
+    local r
+    r=$(python3 -c '
+import sys
+a=open(sys.argv[1],"rb").read(); b=open(sys.argv[2],"rb").read()
+if len(a)!=len(b): print("size differs"); sys.exit()
+w=int(a.split(b"\n",3)[1].split()[0]); n=sum(1 for i in range(0,len(a),3) if a[i:i+3]!=b[i:i+3] and i//3//w>60)  # rows above 60 hold the warning banner
+print("ok" if n<20 else f"{n} px differ from a full redraw")' "$TMP/a.ppm" "$TMP/b.ppm")
+    [ -n "${SHOTS:-}" ] && cp "$TMP/a.ppm" "$SHOTS/stale-$1.ppm" && cp "$TMP/b.ppm" "$SHOTS/full-$1.ppm"
+    assert "no stale pixels: $1" "$r"
+}
+
 hc plugin list | grep -q hypr-canvas-plugin && assert "plugin loads" ok || assert "plugin loads" "not listed"
 
 A=$(spawn tA '#ff0000'); B=$(spawn tB '#0000ff')
@@ -137,7 +192,45 @@ check "zoom in: window drawn scaled" "$(sx 1.5 450)" "$(sy 1.5 250)" red
 
 # Pointer hit-testing and the mouse drag need synthetic pointer motion (ydotool or /dev/uinput); cursor.move
 # sends no motion event, so focus never follows. Check those two by hand.
-echo "SKIP hit-test and mouse drag: no synthetic pointer available"
+if [ -n "$PTR_OK" ]; then
+    zoom $F
+    put "$A" $AX $AY; put "$B" $((W - BW - 10)) $((H - BH - 10)); sleep 0.6
+    hc dispatch "hl.dsp.focus({ window = \"address:$B\" })" >/dev/null; sleep 0.3
+    at 5 5; sleep 0.2; at "$(sx $F $((AX + 150)))" "$(sy $F $((AY + 100)))"; sleep 0.4
+    [ "$(active)" = "$A" ] && assert "hit-test: pointer over a zoomed window focuses it" ok || assert "hit-test: pointer over a zoomed window focuses it" "active is $(active), expected $A"
+    drag_test "mouse drag at zoom 0.5 follows the cursor" "$A" $F
+    zoom 1.5; put "$A" 300 150; sleep 0.6
+    drag_test "mouse drag at zoom 1.5 follows the cursor" "$A" 1.5
+    zoom $F; put "$A" $AX $AY; sleep 0.5
+    drag_test "mouse drag at zoom 0.5 again" "$A" $F
+    put "$A" $AX $AY; sleep 0.5
+
+    # The real daemon, isolated from the running one (own runtime dir and config), pushes the canvas while a window is dragged to the edge.
+    BIN=$ROOT/target/release/hypr-canvas
+    if cargo build --release -q --manifest-path "$ROOT/Cargo.toml" 2>/dev/null; then
+        mkdir -p "$TMP/rt" "$TMP/cfg"; ln -s "$RT/hypr" "$TMP/rt/hypr"
+        cv() { XDG_RUNTIME_DIR=$TMP/rt XDG_CONFIG_HOME=$TMP/cfg HYPRLAND_INSTANCE_SIGNATURE=$SIG "$BIN" "$@"; }
+        cv daemon >"$TMP/daemon.log" 2>&1 & DPID=$!
+        for _ in $(seq 20); do cv status >/dev/null 2>&1 && break; sleep 0.2; done
+        cv zoom set $F >/dev/null; sleep 0.8; ZF=$F
+        EX=$((W - 120))
+        put "$A" $(python3 -c "print(round($CX + ($EX - $CX) / $F - $BW / 2))") $(python3 -c "print(round($CY + ($CY - $CY) / $F - $BH / 2))"); winpos "$A" >/dev/null
+        at "$EX" "$CY"; sleep 0.3
+        cv drag-start edge >/dev/null; ptr down; sleep 0.2
+        for _ in $(seq 20); do ptr rel 5 0; sleep 0.03; done
+        ptr up; cv drag-end >/dev/null; sleep 0.5
+        off=$(cv status | sed -n 's/.*offset=\(-\?[0-9]*\),.*/\1/p')
+        [ "${off:-0}" -gt 20 ] && assert "edge drag at zoom 0.5: canvas pushed" ok || assert "edge drag at zoom 0.5: canvas pushed" "offset x is ${off:-none}"
+        check "edge drag at zoom 0.5: window stays under the cursor" "$((EX + 100))" "$CY" red
+        stale "after edge drag"
+        cv zoom reset >/dev/null; sleep 0.6
+        cv quit >/dev/null 2>&1; wait $DPID 2>/dev/null
+    else
+        echo "SKIP edge drag: daemon did not build"
+    fi
+else
+    echo "SKIP hit-test and mouse drag: virtual pointer helper did not build"
+fi
 
 zoom $F
 put "$A" $AX $AY; sleep 0.5
@@ -155,6 +248,20 @@ wait $MOVER
 sleep 0.5
 r=$(WAYLAND_DISPLAY=$ND grim -t ppm - | shape $(python3 -c "print(round($BW*$F), round($BH*$F))"))
 [ "$r" = ok ] && assert "fast moves: clean once settled" ok || assert "fast moves: clean once settled" "$r"
+
+ZF=$F
+zoom $F
+put "$A" $AX $AY; stale "settled"
+hc dispatch "hl.dsp.focus({ window = \"address:$B\" })" >/dev/null; stale "focus change"
+hc dispatch "hl.dsp.focus({ window = \"address:$A\" })" >/dev/null; stale "focus back"
+lua "hl.dsp.window.resize({ window = \"address:$A\", x = 500, y = 350, exact = true })"; stale "resize bigger"
+lua "hl.dsp.window.resize({ window = \"address:$A\", x = $BW, y = $BH, exact = true })"; stale "resize smaller"
+put "$A" -100 400; stale "move partly off screen"
+put "$A" $AX $AY
+C=$(spawn tC '#00aa00'); put "$C" 700 300; stale "window opened"
+lua "hl.dsp.window.close({ window = \"address:$C\" })"; stale "window closed"
+ZF=1.5; zoom 1.5; put "$A" 300 150; stale "zoom in settled"
+ZF=$F
 
 zoom 1
 put "$A" $AX $AY; sleep 0.5
