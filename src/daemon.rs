@@ -188,6 +188,11 @@ impl Daemon {
                 self.glide(&v, to, vec![], None)?;
                 ok()
             }
+            (Cmd::Camera(x, y), Some(v)) => {
+                self.canvas.remember(v.ws);
+                self.glide(&v, (x, y), vec![], None)?;
+                ok()
+            }
             (Cmd::DragStart(mode), Some(v)) => {
                 let dragged = match mode {
                     DragMode::Edge => Some(self.active()?.ok_or_else(|| other("no active window"))?.addr),

@@ -23,6 +23,7 @@ pub enum Cmd {
     Home,
     Zoom(Action),
     Back,
+    Camera(i32, i32),
     DragStart(DragMode),
     DragEnd,
     Status,
@@ -50,6 +51,10 @@ pub fn parse(line: &str) -> Result<Cmd, String> {
         },
         "home" => Ok(Cmd::Home),
         "back" => Ok(Cmd::Back),
+        "camera" => {
+            let n = |w: Option<&str>| w.and_then(|v| v.parse::<i32>().ok());
+            n(arg).zip(n(words.next())).map(|(x, y)| Cmd::Camera(x, y)).ok_or_else(|| "camera needs <x> <y>".into())
+        }
         "drag-start" => match arg {
             Some("pan") => Ok(Cmd::DragStart(DragMode::Pan)),
             Some("edge") => Ok(Cmd::DragStart(DragMode::Edge)),
@@ -102,6 +107,8 @@ mod tests {
         assert!(parse("").is_err());
         assert!(parse("explode").is_err());
         assert_eq!(parse("state"), Ok(Cmd::State));
+        assert_eq!(parse("camera -40 300"), Ok(Cmd::Camera(-40, 300)));
+        assert!(parse("camera 1").is_err() && parse("camera a b").is_err());
         assert_eq!(parse("zoom set 0.5"), Ok(Cmd::Zoom(Action::Set(0.5))));
         for invalid in ["zoom", "zoom reset extra", "zoom set NaN", "zoom set inf", "zoom set"] {
             assert!(parse(invalid).is_err());

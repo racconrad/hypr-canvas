@@ -100,6 +100,7 @@ Lua config docs for the exact syntax of your version).
 | `drag-start pan\|edge`, `drag-end` | desktop drag, or edge push while dragging a window (bind to mouse buttons) |
 | `zoom in`, `zoom out` | multiply or divide the current workspace's zoom by `zoom_step` |
 | `zoom set <factor>`, `zoom reset` | set an absolute zoom or return to 1x, within the configured limits |
+| `camera <x> <y>` | put the camera at an absolute offset (what `state` reports) |
 | `status`, `state`, `quit` | one-line summary; JSON snapshot (camera, zoom, viewport and window rectangles in canvas coordinates); stop the daemon |
 
 Focusing a window that is mostly off screen (launcher, notification, `look`) centers the camera on it.

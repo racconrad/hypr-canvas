@@ -1,6 +1,6 @@
 use hypr_canvas::{control, daemon};
 
-const USAGE: &str = "usage: hypr-canvas daemon\n       hypr-canvas pan|look|move left|right|up|down [px]\n       hypr-canvas zoom in|out|set <factor>|reset\n       hypr-canvas center|home|back|status|state|quit\n       hypr-canvas drag-start pan|edge | drag-end";
+const USAGE: &str = "usage: hypr-canvas daemon\n       hypr-canvas pan|look|move left|right|up|down [px]\n       hypr-canvas zoom in|out|set <factor>|reset\n       hypr-canvas center|home|back|status|state|quit\n       hypr-canvas camera <x> <y>\n       hypr-canvas drag-start pan|edge | drag-end";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
