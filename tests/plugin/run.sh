@@ -198,6 +198,27 @@ if [ -n "$PTR_OK" ]; then
     hc dispatch "hl.dsp.focus({ window = \"address:$B\" })" >/dev/null; sleep 0.3
     at 5 5; sleep 0.2; at "$(sx $F $((AX + 150)))" "$(sy $F $((AY + 100)))"; sleep 0.4
     [ "$(active)" = "$A" ] && assert "hit-test: pointer over a zoomed window focuses it" ok || assert "hit-test: pointer over a zoomed window focuses it" "active is $(active), expected $A"
+    # The pointer must flip between window and background within 1 px of each drawn edge.
+    edge_test() { # zoom
+        local f=$1 x0 y0 x1 y1 mx my bad=""
+        local ax=$((CX - BW / 2)) ay=$((CY - BH / 2)) # centered, so every edge stays on screen at any zoom
+        put "$A" $ax $ay; sleep 0.5
+        x0=$(python3 -c "print($CX + ($ax - $CX) * $f)"); x1=$(python3 -c "print($CX + ($ax + $BW - $CX) * $f)")
+        y0=$(python3 -c "print($CY + ($ay - $CY) * $f)"); y1=$(python3 -c "print($CY + ($ay + $BH - $CY) * $f)")
+        mx=$(python3 -c "print(round(($x0 + $x1) / 2))"); my=$(python3 -c "print(round(($y0 + $y1) / 2))")
+        probe() { # name x y expected(A|other)
+            hc dispatch "hl.dsp.focus({ window = \"address:$B\" })" >/dev/null; at 5 5; sleep 0.1; at "$2" "$3"; sleep 0.25
+            local a; a=$(active); { [ "$4" = A ] && [ "$a" = "$A" ]; } || { [ "$4" = other ] && [ "$a" != "$A" ]; } || bad="$bad $1(active=$a)"
+        }
+        probe left-in  "$(python3 -c "print(int($x0) + 2)")" "$my" A;  probe left-out  "$(python3 -c "print(int($x0) - 3)")" "$my" other
+        probe right-in "$(python3 -c "print(int($x1) - 3)")" "$my" A;  probe right-out "$(python3 -c "print(int($x1) + 3)")" "$my" other
+        probe top-in   "$mx" "$(python3 -c "print(int($y0) + 2)")" A;  probe top-out   "$mx" "$(python3 -c "print(int($y0) - 3)")" other
+        probe bot-in   "$mx" "$(python3 -c "print(int($y1) - 3)")" A;  probe bot-out   "$mx" "$(python3 -c "print(int($y1) + 3)")" other
+        at 5 5; sleep 0.2
+        [ -z "$bad" ] && assert "pointer edges at zoom $f" ok || assert "pointer edges at zoom $f" "$bad"
+    }
+    for ef in ${EDGE_ZOOMS-0.5 0.8 1.25 1.5}; do zoom $ef; edge_test $ef; done
+    zoom $F; put "$A" $AX $AY; sleep 0.5
     drag_test "mouse drag at zoom 0.5 follows the cursor" "$A" $F
     zoom 1.5; put "$A" 300 150; sleep 0.6
     drag_test "mouse drag at zoom 1.5 follows the cursor" "$A" 1.5

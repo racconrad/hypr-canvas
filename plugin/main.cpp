@@ -123,6 +123,9 @@ static PHLWINDOW hkWindowAt(void* thisptr, const Vector2D& pos, uint16_t propert
         auto w = orig(thisptr, invPos, properties, ignoreWindow);
         if (w && w->isFloating())
             return w;
+        // A floating window is drawn scaled, so its unscaled box is a ghost hit area, not where it is.
+        auto raw = orig(thisptr, pos, properties, ignoreWindow);
+        return raw && raw->isFloating() ? nullptr : raw;
     }
     return orig(thisptr, pos, properties, ignoreWindow);
 }
