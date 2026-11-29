@@ -111,6 +111,7 @@ static CFunctionHook* g_hookVisible = nullptr;
 static CFunctionHook* g_hookDamageWindow = nullptr;
 static CFunctionHook* g_hookDragMove = nullptr;
 static CFunctionHook* g_hookDamageSurface = nullptr;
+static CFunctionHook* g_hookRenderMonitor = nullptr;
 
 using FWindowAt = PHLWINDOW (*)(void* thisptr, const Vector2D& pos, uint16_t properties, PHLWINDOW ignoreWindow);
 using FWindowSurfaceAt = SP<CWLSurfaceResource> (*)(void* thisptr, const Vector2D& pos, PHLWINDOW window, Vector2D& surfaceLocal);
@@ -192,7 +193,7 @@ static bool hkVisibleOnMonitor(void* thisptr, PHLMONITOR monitor) {
 
 // Hyprland damages the unscaled window box, so moving or updating a zoomed window would leave ghosts in the scaled
 // area. Whenever it damages a zoomed window, damage the box where that window is actually drawn too.
-// damageWindow inlines CMonitor::addDamage, so hooking addDamage would never see the damage of a window being dragged.
+// These two also schedule the frame: a window whose unscaled boxes are off the monitor would otherwise never trigger a redraw.
 using FDamageWindow  = void (*)(void* thisptr, PHLWINDOW window, bool forceFull);
 using FDamageSurface = void (*)(void* thisptr, SP<CWLSurfaceResource> surface, double x, double y, double scale);
 
@@ -216,6 +217,17 @@ static void hkDamageSurface(void* thisptr, SP<CWLSurfaceResource> surface, doubl
     auto view = wls ? wls->view() : nullptr;
     if (auto w = view ? Desktop::View::CWindow::fromView(view) : nullptr)
         damageDrawn(w);
+}
+
+// Precise damage cannot cover every path that moves or redraws a zoomed window (popups, subsurfaces, decorations,
+// damage inlined inside Hyprland, buffer age), and the leftovers are stale pixels that grim hides by re-rendering.
+// Like Hyprland's own screen zoom, repaint every frame completely while a zoom is active.
+using FRenderMonitor = void (*)(void* thisptr, PHLMONITOR monitor, bool commit);
+
+static void hkRenderMonitor(void* thisptr, PHLMONITOR monitor, bool commit) {
+    if (monitor && !g_zooms.empty())
+        monitor->m_forceFullFrames = std::max(monitor->m_forceFullFrames, 1);
+    ((FRenderMonitor)g_hookRenderMonitor->m_original)(thisptr, monitor, commit);
 }
 
 using FDragMove = void (*)(void* thisptr, const Vector2D& mousePos);
@@ -358,6 +370,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     g_hookDamageWindow  = hookSymbol("_ZN6Render13IHyprRenderer12damageWindowEN9Hyprutils6Memory14CSharedPointerIN7Desktop4View7CWindowEEEb", (void*)&hkDamageWindow);
     g_hookDamageSurface = hookSymbol("_ZN6Render13IHyprRenderer13damageSurfaceEN9Hyprutils6Memory14CSharedPointerI18CWLSurfaceResourceEEddd", (void*)&hkDamageSurface);
 
+    g_hookRenderMonitor = hookSymbol("_ZN6Render13IHyprRenderer13renderMonitorEN9Hyprutils6Memory14CSharedPointerIN7Monitor8CMonitorEEEb", (void*)&hkRenderMonitor);
+
     g_hookDragMove = hookSymbol("_ZN6Layout13Supplementary20CDragStateController9mouseMoveERKN9Hyprutils4Math8Vector2DE", (void*)&hkDragMove);
 
     return {"hypr-canvas-plugin", "Canvas zoom rendering and hit-testing plugin for hypr-canvas", "hypr-canvas", "1.0.0"};
@@ -373,7 +387,7 @@ APICALL EXPORT void PLUGIN_EXIT() {
         g_hookWindowSurfaceAt = nullptr;
     }
     for (auto* hook : {&g_hookSurfaceBox, &g_hookSurfaceOpaque, &g_hookDrawSurface, &g_hookVisible, &g_hookDamageWindow,
-                       &g_hookDamageSurface, &g_hookDragMove}) {
+                       &g_hookDamageSurface, &g_hookDragMove, &g_hookRenderMonitor}) {
         if (*hook) {
             (*hook)->unhook();
             *hook = nullptr;
