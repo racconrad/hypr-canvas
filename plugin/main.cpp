@@ -12,6 +12,7 @@
 #include <hyprland/src/desktop/state/WindowState.hpp>
 #include <hyprland/src/desktop/view/WLSurface.hpp>
 #include <hyprland/src/render/ElementRenderer.hpp>
+#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
 // mouseMove needs the drag origin, which the controller keeps private.
 #define private public
 #include <hyprland/src/layout/supplementary/DragController.hpp>
@@ -68,6 +69,9 @@ static bool animating() {
 
 static std::optional<SView> zoomOf(const PHLWORKSPACE& ws) {
     std::erase_if(g_zooms, [](const SZoom& z) { return !z.ws || settledAtOne(z); });
+    // A fullscreen or maximized window already fits the screen; scaling it would break that.
+    if (ws && Fullscreen::controller()->hasFullscreen(ws))
+        return std::nullopt;
     for (auto const& z : g_zooms) {
         if (z.ws.lock() != ws)
             continue;

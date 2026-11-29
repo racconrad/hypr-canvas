@@ -284,6 +284,14 @@ lua "hl.dsp.window.close({ window = \"address:$C\" })"; stale "window closed"
 ZF=1.5; zoom 1.5; put "$A" 300 150; stale "zoom in settled"
 ZF=$F
 
+zoom $F
+hc dispatch "hl.dsp.focus({ window = \"address:$A\" })" >/dev/null
+lua "hl.dsp.window.fullscreen({ window = \"address:$A\", mode = \"fullscreen\", action = \"set\" })"; sleep 0.6
+check "fullscreen window ignores zoom: fills the corner" 5 5 red
+check "fullscreen window ignores zoom: fills the far corner" $((W - 5)) $((H - 5)) red
+lua "hl.dsp.window.fullscreen({ window = \"address:$A\", mode = \"fullscreen\", action = \"unset\" })"; sleep 0.6
+check "leaving fullscreen: zoom applies again" 5 5 bg
+
 zoom 1
 put "$A" $AX $AY; sleep 0.5
 check "zoom reset: window back at its place" $((AX + 150)) $((AY + 100)) red
