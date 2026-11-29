@@ -26,6 +26,7 @@ pub enum Cmd {
     DragStart(DragMode),
     DragEnd,
     Status,
+    State,
     Quit,
 }
 
@@ -56,6 +57,7 @@ pub fn parse(line: &str) -> Result<Cmd, String> {
         },
         "drag-end" => Ok(Cmd::DragEnd),
         "status" => Ok(Cmd::Status),
+        "state" => Ok(Cmd::State),
         "quit" => Ok(Cmd::Quit),
         other => Err(format!("unknown command '{other}'")),
     }
@@ -99,6 +101,7 @@ mod tests {
         assert!(parse("pan sideways").is_err());
         assert!(parse("").is_err());
         assert!(parse("explode").is_err());
+        assert_eq!(parse("state"), Ok(Cmd::State));
         assert_eq!(parse("zoom set 0.5"), Ok(Cmd::Zoom(Action::Set(0.5))));
         for invalid in ["zoom", "zoom reset extra", "zoom set NaN", "zoom set inf", "zoom set"] {
             assert!(parse(invalid).is_err());

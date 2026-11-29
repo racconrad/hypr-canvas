@@ -100,7 +100,7 @@ Lua config docs for the exact syntax of your version).
 | `drag-start pan\|edge`, `drag-end` | desktop drag, or edge push while dragging a window (bind to mouse buttons) |
 | `zoom in`, `zoom out` | multiply or divide the current workspace's zoom by `zoom_step` |
 | `zoom set <factor>`, `zoom reset` | set an absolute zoom or return to 1x, within the configured limits |
-| `status`, `quit` | show state; stop the daemon |
+| `status`, `state`, `quit` | one-line summary; JSON snapshot (camera, zoom, viewport and window rectangles in canvas coordinates); stop the daemon |
 
 Focusing a window that is mostly off screen (launcher, notification, `look`) centers the camera on it.
 Only floating, non-fullscreen windows take part. Each workspace has its own camera and zoom.
@@ -184,3 +184,5 @@ The plugin is new and has only been built, not yet exercised in a live session.
 ## License
 
 MIT
+
+Every camera change also writes the `state` JSON to `$XDG_RUNTIME_DIR/hypr-canvas.state`, so a bar or overlay can watch that file instead of polling.

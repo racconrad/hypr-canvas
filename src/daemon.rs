@@ -6,6 +6,7 @@ use crate::control::{Cmd, DragMode};
 use crate::ipc::{focus_direction_expr, focus_expr, move_expr, zoom_expr, Hypr};
 use crate::model::{parse_clients, parse_view, Client, Rect, View};
 use crate::nav::find_target;
+use crate::state;
 pub use crate::server::run;
 use crate::zoom::Zoom;
 use std::io;
@@ -65,6 +66,21 @@ impl Daemon {
     }
 
     fn place(&mut self, view: &View, off: (i32, i32), extra: Vec<String>, keep: Option<&str>, requested: Option<Zoom>) -> io::Result<()> {
+        self.apply(view, off, extra, keep, requested)?;
+        state::publish(&self.snapshot(view));
+        Ok(())
+    }
+
+    fn snapshot(&self, view: &View) -> String {
+        let zoom = self.canvas.zoom(view.ws);
+        let off = self.canvas.offset(view.ws);
+        let seen = zoom.viewport(view.rect, view.center);
+        let mut windows = self.canvas.windows_on(view.ws);
+        windows.sort_by(|a, b| a.0.cmp(&b.0));
+        state::json(view.ws, zoom.0, off, Rect::new(seen.x + off.0, seen.y + off.1, seen.w, seen.h), &windows)
+    }
+
+    fn apply(&mut self, view: &View, off: (i32, i32), extra: Vec<String>, keep: Option<&str>, requested: Option<Zoom>) -> io::Result<()> {
         let zoom = requested.unwrap_or_else(|| self.canvas.zoom(view.ws));
         let state = (view.ws, view.center, zoom.0);
         let viewport = zoom.viewport(view.rect, view.center);
@@ -185,6 +201,7 @@ impl Daemon {
                 self.drag = None;
                 ok()
             }
+            (Cmd::State, Some(v)) => Ok(self.snapshot(&v)),
             (Cmd::Status, Some(v)) => {
                 let o = self.canvas.offset(v.ws);
                 Ok(format!("workspace={} offset={},{} windows={} zoom={}", v.ws, o.0, o.1, self.canvas.windows_on(v.ws).len(), self.canvas.zoom(v.ws).0))
