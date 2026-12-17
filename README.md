@@ -100,6 +100,8 @@ Lua config docs for the exact syntax of your version).
 | `drag-start pan\|edge`, `drag-end` | desktop drag, or edge push while dragging a window (bind to mouse buttons) |
 | `zoom in`, `zoom out` | multiply or divide the current workspace's zoom by `zoom_step` |
 | `zoom set <factor>`, `zoom reset` | set an absolute zoom or return to 1x, within the configured limits |
+| `snap` | line the focused window up with its neighbours (or the grid) |
+| `tidy row\|column\|grid` | lay out the windows on screen as a row, a column or a grid, `gap` apart |
 | `camera <x> <y>` | put the camera at an absolute offset (what `state` reports) |
 | `status`, `state`, `quit` | one-line summary; JSON snapshot (camera, zoom, viewport and window rectangles in canvas coordinates); stop the daemon |
 
@@ -138,6 +140,9 @@ Other things you can do with the commands:
     zoom_step = 1.25  # multiplier for zoom in/out; must be greater than 1
     zoom_min = 0.25   # minimum zoom factor
     zoom_max = 2.0    # maximum zoom factor
+    snap = 16         # px within which a moved window lines up with a neighbour; 0 = off
+    gap = 12          # px kept between windows when snapping and tidying
+    grid = 0          # px of a fallback grid for snapping; 0 = none
 
 Pan and move steps and the sync margin are measured in screen pixels, so they feel the same at any zoom.
 

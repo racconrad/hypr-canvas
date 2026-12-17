@@ -10,11 +10,14 @@ pub struct Config {
     pub zoom_min: f64,
     pub zoom_max: f64,
     pub invert: bool,
+    pub snap: i32,        // px within which a moved window lines up with a neighbour; 0 turns snapping off
+    pub gap: i32,         // px kept between windows when snapping and tidying
+    pub grid: i32,        // px of the fallback grid for snapping; 0 for none
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { step: 400, margin: 240, follow: true, edge: 10, speed: 1.6, invert: false, zoom_step: 1.25, zoom_min: 0.25, zoom_max: 2.0 }
+        Self { step: 400, margin: 240, follow: true, edge: 10, speed: 1.6, invert: false, zoom_step: 1.25, zoom_min: 0.25, zoom_max: 2.0, snap: 16, gap: 12, grid: 0 }
     }
 }
 
@@ -40,6 +43,9 @@ impl Config {
                         _ => {}
                     }
                 }
+                "snap" => c.snap = value.parse().unwrap_or(c.snap).clamp(0, 200),
+                "gap" => c.gap = value.parse().unwrap_or(c.gap).clamp(0, 200),
+                "grid" => c.grid = value.parse().unwrap_or(c.grid).clamp(0, 400),
                 "invert" => c.invert = value.parse().unwrap_or(c.invert),
                 _ => {}
             }
@@ -67,6 +73,13 @@ mod tests {
         assert_eq!((c.zoom_step, c.zoom_min, c.zoom_max), (1.5, 0.125, 8.0));
         let c = Config::parse("zoom_step=NaN\nzoom_min=5\nzoom_max=0.5");
         assert_eq!((c.zoom_step, c.zoom_min, c.zoom_max), (1.25, 0.25, 2.0));
+    }
+
+    #[test]
+    fn alignment_settings_are_clamped() {
+        let c = Config::parse("snap = 999\ngap = -5\ngrid = 40");
+        assert_eq!((c.snap, c.gap, c.grid), (200, 0, 40));
+        assert_eq!((Config::default().snap, Config::default().gap, Config::default().grid), (16, 12, 0));
     }
 
     #[test]

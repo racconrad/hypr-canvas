@@ -10,6 +10,9 @@ invert = false    # true flips the direction of pan and drag
 zoom_step = 1.25  # multiplier for zoom in/out; must be greater than 1
 zoom_min = 0.25   # see up to 4x more of the canvas
 zoom_max = 2.0
+snap = 16         # px within which a moved window lines up with a neighbour (0 = off)
+gap = 12          # px kept between windows when snapping and tidying
+grid = 0          # px of a fallback grid for snapping (0 = none)
 
 # Presets: replace the values above with one of these.
 #

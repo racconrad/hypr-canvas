@@ -1,5 +1,6 @@
 //! The control socket: the CLI sends one line, the daemon answers with one line.
 
+use crate::align::Tidy;
 use crate::nav::Dir;
 use crate::zoom::Action;
 use std::io::{self, Read, Write};
@@ -20,6 +21,8 @@ pub enum Cmd {
     Look(Dir),
     Move(Dir),
     Center,
+    Snap,
+    Tidy(Tidy),
     Home,
     Zoom(Action),
     Back,
@@ -41,6 +44,13 @@ pub fn parse(line: &str) -> Result<Cmd, String> {
         "look" => Ok(Cmd::Look(dir()?)),
         "move" => Ok(Cmd::Move(dir()?)),
         "center" => Ok(Cmd::Center),
+        "snap" => Ok(Cmd::Snap),
+        "tidy" => match arg {
+            Some("row") => Ok(Cmd::Tidy(Tidy::Row)),
+            Some("column") => Ok(Cmd::Tidy(Tidy::Column)),
+            Some("grid") => Ok(Cmd::Tidy(Tidy::Grid)),
+            _ => Err("tidy needs row|column|grid".into()),
+        },
         "zoom" => match (arg, words.next(), words.next()) {
             (Some("in"), None, None) => Ok(Cmd::Zoom(Action::In)),
             (Some("out"), None, None) => Ok(Cmd::Zoom(Action::Out)),
@@ -107,6 +117,9 @@ mod tests {
         assert!(parse("").is_err());
         assert!(parse("explode").is_err());
         assert_eq!(parse("state"), Ok(Cmd::State));
+        assert_eq!(parse("snap"), Ok(Cmd::Snap));
+        assert_eq!(parse("tidy grid"), Ok(Cmd::Tidy(Tidy::Grid)));
+        assert!(parse("tidy").is_err() && parse("tidy diagonal").is_err());
         assert_eq!(parse("camera -40 300"), Ok(Cmd::Camera(-40, 300)));
         assert!(parse("camera 1").is_err() && parse("camera a b").is_err());
         assert_eq!(parse("zoom set 0.5"), Ok(Cmd::Zoom(Action::Set(0.5))));

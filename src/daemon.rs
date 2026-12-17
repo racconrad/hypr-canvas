@@ -1,5 +1,6 @@
 //! Camera state and command, event, and gesture handling.
 
+use crate::align::{self, Tidy};
 use crate::canvas::Canvas;
 use crate::config::Config;
 use crate::control::{Cmd, DragMode};
@@ -108,6 +109,31 @@ impl Daemon {
         }
     }
 
+    /// How far a window about to move by `by` must additionally shift to line up with its neighbours.
+    fn snap_shift(&self, v: &View, addr: &str, by: (i32, i32)) -> (i32, i32) {
+        let Some(me) = self.canvas.canvas_rect(addr) else { return (0, 0) };
+        let moved = Rect::new(me.x + by.0, me.y + by.1, me.w, me.h);
+        let others: Vec<Rect> = self.canvas.windows_on(v.ws).into_iter().filter(|(a, _)| a != addr).map(|(_, r)| r).collect();
+        align::snap(&moved, &others, self.cfg.snap.max(1), self.cfg.gap, self.cfg.grid)
+    }
+
+    /// Lays out the windows on screen as a row, column or grid, keeping the group's top-left corner.
+    fn tidy(&mut self, v: &View, mode: Tidy) -> io::Result<String> {
+        let zoom = self.canvas.zoom(v.ws);
+        let off = self.canvas.offset(v.ws);
+        let seen = zoom.viewport(v.rect, v.center);
+        let seen = Rect::new(seen.x + off.0, seen.y + off.1, seen.w, seen.h);
+        let mut shown: Vec<(String, Rect)> = self.canvas.windows_on(v.ws).into_iter().filter(|(_, r)| r.intersects(&seen)).collect();
+        shown.sort_by(|a, b| a.0.cmp(&b.0));
+        if shown.len() < 2 { return Ok("none".into()); }
+        let rects: Vec<Rect> = shown.iter().map(|(_, r)| *r).collect();
+        for ((addr, r), (x, y)) in shown.iter().zip(align::tidy(&rects, mode, self.cfg.gap)) {
+            self.canvas.shift_window(addr, x - r.x, y - r.y);
+        }
+        self.glide(v, off, vec![], None)?;
+        Ok("ok".into())
+    }
+
     pub fn handle(&mut self, cmd: Cmd) -> io::Result<String> {
         let view = match cmd {
             Cmd::DragEnd | Cmd::Quit => None,
@@ -153,7 +179,13 @@ impl Daemon {
                 let zoom = self.canvas.zoom(v.ws);
                 let bounds = zoom.viewport(v.rect, v.center);
                 let step = zoom.distance(self.cfg.step);
-                let (dx, dy) = (vx * step, vy * step);
+                let (mut dx, mut dy) = (vx * step, vy * step);
+                if self.cfg.snap > 0 || self.cfg.grid > 0 {
+                    let (sx, sy) = self.snap_shift(&v, &win.addr, (dx, dy));
+                    // Snapping only refines the axis being moved; the other one stays where it is.
+                    if dx != 0 { dx += sx; }
+                    if dy != 0 { dy += sy; }
+                }
                 let r = Rect::new(win.rect.x + dx, win.rect.y + dy, win.rect.w, win.rect.h);
                 // Past the screen edge the window stays put and the rest of the canvas moves instead.
                 let over = |lo: i32, hi: i32, vlo: i32, vhi: i32, d: i32| match d.signum() {
@@ -171,6 +203,16 @@ impl Daemon {
                 self.glide(&v, to, vec![], None)?;
                 ok()
             }
+            (Cmd::Snap, Some(v)) => {
+                let Some(win) = self.active()?.filter(|c| c.floating && !c.fullscreen) else { return Ok("none".into()) };
+                let (dx, dy) = self.snap_shift(&v, &win.addr, (0, 0));
+                if (dx, dy) == (0, 0) { return Ok("none".into()); }
+                self.canvas.shift_window(&win.addr, dx, dy);
+                self.canvas.priority = Some(win.addr);
+                self.glide(&v, self.canvas.offset(v.ws), vec![], None)?;
+                ok()
+            }
+            (Cmd::Tidy(mode), Some(v)) => self.tidy(&v, mode),
             (Cmd::Center, Some(v)) => {
                 let Some(win) = self.active()? else { return Ok("none".into()) };
                 let to = self.canvas.offset_to_center(&win.addr, &v.rect).ok_or_else(|| other("not a floating window"))?;
