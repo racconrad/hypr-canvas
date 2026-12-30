@@ -1,29 +1,52 @@
 # ~/.config/hypr-canvas/config
-# Every key is optional; these are the defaults except where noted.
+# Every key is optional; values below are the defaults.
+# Run `hypr-canvas reload` after editing to apply without restarting the daemon.
 
-step = 400        # px for pan and move
-margin = 240      # windows within this distance of the screen stay in sync during a pan
-follow = true     # center on windows focused off screen
-edge = 10         # px from the screen edge where a dragged window pushes the canvas
-speed = 1.6       # cursor to canvas ratio of the desktop drag
-invert = false    # true flips the direction of pan and drag
-zoom_step = 1.25  # multiplier for zoom in/out; must be greater than 1
-zoom_min = 0.25   # see up to 4x more of the canvas
+step = 400            # px for keyboard pan and window move
+margin = 240          # windows within this distance of the screen stay in sync during a pan
+follow = true         # center on windows focused mostly off screen
+follow_threshold = 85 # % of window area visible before hover-follow triggers (1..100)
+fit_pad = 48          # px breathing room around windows when running `fit`
+
+# Drag, touchpad & continuous motion
+edge = 16             # px from the screen edge where a dragged window pushes the canvas
+edge_speed = 18       # px per frame of continuous edge auto-scroll while holding a window at the edge
+speed = 1.4           # cursor-to-canvas ratio of desktop drag
+inertia = 0.86        # per-frame glide retention after releasing pan (0.0 disables inertia)
+invert = false        # true flips the direction of desktop drag
+touchpad_speed = 2.2  # touchpad pan sensitivity (0.2..8.0)
+touchpad_zoom = 1.0   # touchpad 2-finger zoom sensitivity (0.2..4.0)
+touchpad_invert = false
+touchpad_pinch = true # enable Super+pinch continuous zoom
+touchpad_swipe_fingers = 4 # plain swipe fingers for pan (0 = off, 3 or 4)
+
+# Camera & zoom transitions
+anim_mode = smooth    # smooth | instant
+anim_curve = quint    # quint | cubic | smooth
+zoom_ms = 280         # zoom transition duration in ms (0 = instant)
+camera_ms = 280       # camera transition duration in ms (0 = instant)
+zoom_cursor = true    # zoom towards the cursor instead of the monitor center
+zoom_step = 1.25      # multiplier for zoom in/out; must be greater than 1
+zoom_min = 0.25       # see up to 4x more of the canvas
 zoom_max = 2.0
-snap = 16         # px within which a moved window lines up with a neighbour (0 = off)
-gap = 12          # px kept between windows when snapping and tidying
-grid = 0          # px of a fallback grid for snapping (0 = none)
 
-# Presets: replace the values above with one of these.
+# Alignment & auto-arrange
+auto_snap = true      # automatically snap a dragged window to neighbours/grid on release
+snap = 24             # magnetic snap threshold in px (0 = off)
+gap = 12              # px kept between windows when snapping and tidying
+grid = 0              # px of fallback grid for snapping (0 = none)
+
+# Presets:
 #
-# Laptop with a touchpad: small steps, fast desktop drag
-#   step = 250
-#   speed = 2.2
+# Instant / zero-latency feel:
+#   anim_mode = instant
+#   inertia = 0.0
 #
-# Large or high-DPI monitor: many windows on screen, so sync a wider ring
-#   step = 600
-#   margin = 480
+# Laptop touchpad-first:
+#   step = 280
+#   speed = 1.8
+#   inertia = 0.88
 #
-# Overview-heavy use: zoom out further, coarser steps
-#   zoom_min = 0.1
-#   zoom_step = 1.5
+# Overview-heavy use:
+#   zoom_min = 0.15
+#   zoom_step = 1.35
