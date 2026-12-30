@@ -6,7 +6,7 @@ use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
 use std::time::{Duration, Instant};
 
-const FRAME: Duration = Duration::from_millis(16);
+const FRAME: Duration = Duration::from_millis(12);
 
 struct SocketGuard(std::path::PathBuf);
 
@@ -53,6 +53,7 @@ pub fn run() -> io::Result<()> {
     let _guard = SocketGuard(path);
     let mut events = hypr.events()?;
     let mut daemon = Daemon::new(hypr, Config::load());
+    daemon.sync_plugin_config();
     let (mut pending, mut chunk) = (String::new(), [0u8; 4096]);
     let mut last_tick = Instant::now();
     let mut last_error = String::new();
@@ -65,7 +66,7 @@ pub fn run() -> io::Result<()> {
     };
 
     loop {
-        let wait = if daemon.dragging() { FRAME.saturating_sub(last_tick.elapsed()).as_millis() as i32 } else { -1 };
+        let wait = if daemon.animating() { FRAME.saturating_sub(last_tick.elapsed()).as_millis() as i32 } else { -1 };
         let mut fds = [
             libc::pollfd { fd: events.as_raw_fd(), events: libc::POLLIN, revents: 0 },
             libc::pollfd { fd: listener.as_raw_fd(), events: libc::POLLIN, revents: 0 },
@@ -90,7 +91,7 @@ pub fn run() -> io::Result<()> {
         if fds[1].revents & libc::POLLIN != 0 && !serve_one(&mut daemon, &listener) {
             return Ok(());
         }
-        if daemon.dragging() && last_tick.elapsed() >= FRAME {
+        if daemon.animating() && last_tick.elapsed() >= FRAME {
             last_tick = Instant::now();
             if let Err(e) = daemon.tick() {
                 report(e);

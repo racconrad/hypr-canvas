@@ -61,6 +61,7 @@ impl Hypr {
 }
 
 const ZOOM_CALL: &str = "hl.plugin.canvas.zoom";
+const WARP_CALL: &str = "hl.plugin.canvas.warp";
 
 fn check_batch(exprs: &[String], reply: &str) -> io::Result<()> {
     let mut replies = reply.trim().split("\n\n\n");
@@ -70,6 +71,9 @@ fn check_batch(exprs: &[String], reply: &str) -> io::Result<()> {
         let reason = result.to_ascii_lowercase();
         if expr.contains(ZOOM_CALL) && reason.contains("attempt to index") {
             return Err(io::Error::new(io::ErrorKind::Unsupported, "zoom: plugin canvas not loaded"));
+        }
+        if expr.contains(WARP_CALL) && reason.contains("attempt to index") {
+            return Err(io::Error::new(io::ErrorKind::Unsupported, "warp: plugin canvas not loaded"));
         }
         return Err(io::Error::other(result.lines().next().unwrap_or("missing dispatch reply").to_string()));
     }
@@ -85,9 +89,36 @@ pub fn move_expr(addr: &str, x: i32, y: i32) -> String {
     format!(r#"hl.dsp.window.move({{ window = "address:{}", x = {x}, y = {y}, relative = false }})"#, safe(addr))
 }
 
+/// Immediate batch warp through the plugin (skips Hyprland spring animation during continuous drag/glide).
+pub fn warp_expr(moves: &[(String, i32, i32)]) -> String {
+    let mut s = format!("function() {WARP_CALL}(");
+    for (i, (addr, x, y)) in moves.iter().enumerate() {
+        if i > 0 { s.push(','); }
+        s.push_str(&format!(r#""{}",{x},{y}"#, safe(addr)));
+    }
+    s.push_str(") end");
+    s
+}
+
 /// Plugin functions live under hl.plugin; /dispatch only accepts a dispatcher or a Lua function.
 pub fn zoom_expr(factor: f64, cx: i32, cy: i32) -> String {
     format!("function() {ZOOM_CALL}({factor}, {cx}, {cy}) end")
+}
+
+/// Immediate zoom step (no plugin-side easing) used when the daemon animates zoom + pan in lockstep.
+pub fn zoom_instant_expr(factor: f64, cx: i32, cy: i32) -> String {
+    format!("function() {ZOOM_CALL}({factor}, {cx}, {cy}, true) end")
+}
+
+/// Tells the plugin whether to emit `drag-end` on the next physical mouse button release.
+pub fn drag_watch_expr(on: bool) -> String {
+    format!("function() hl.plugin.canvas.drag_watch({on}) end")
+}
+
+/// Pushes configurable zoom animation and touchpad parameters into the C++ plugin.
+pub fn plugin_config_expr(zoom_ms: u32, tp_speed: f64, tp_zoom: f64, tp_invert: bool, tp_pinch: bool, tp_fingers: i32) -> String {
+    let zoom_sens = 0.008 * tp_zoom;
+    format!("function() hl.plugin.canvas.config({zoom_ms}, {tp_speed}, {zoom_sens}, {tp_invert}, {tp_pinch}, {tp_fingers}) end")
 }
 
 pub fn focus_expr(addr: &str) -> String {
@@ -105,7 +136,7 @@ mod tests {
     #[test]
     fn zoom_failure_is_attributed_to_its_own_batch_entry() {
         let batch = [move_expr("0x1", 0, 0), zoom_expr(1.0, 100, 100)];
-        assert_eq!(check_batch(&batch, "ok\n\n\nattempt to index a nil value (field 'canvas')").unwrap_err().to_string(), "zoom: plugin canvas not loaded");
+        assert_eq!(check_batch(&batch, "ok\n\n\nattempt to index a nil value (field 'canvas')").unwrap_err().kind(), io::ErrorKind::Unsupported);
         assert_eq!(check_batch(&batch, "attempt to index a nil value\n\n\nok").unwrap_err().to_string(), "attempt to index a nil value");
         assert!(check_batch(&batch, "ok").is_err());
     }

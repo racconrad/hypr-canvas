@@ -1,6 +1,6 @@
 //! The control socket: the CLI sends one line, the daemon answers with one line.
 
-use crate::align::Tidy;
+use crate::align::{Axis, Tidy};
 use crate::nav::Dir;
 use crate::zoom::Action;
 use std::io::{self, Read, Write};
@@ -18,17 +18,23 @@ pub enum DragMode {
 #[derive(Debug, PartialEq)]
 pub enum Cmd {
     Pan(Dir, Option<i32>),
+    PanSmooth(i32, i32),
     Look(Dir),
     Move(Dir),
     Center,
     Snap,
     Tidy(Tidy),
+    Distribute(Axis),
+    Fit,
     Home,
     Zoom(Action),
+    ZoomBy(f64),
     Back,
     Camera(i32, i32),
     DragStart(DragMode),
     DragEnd,
+    Reload,
+    Version,
     Status,
     State,
     Quit,
@@ -41,6 +47,10 @@ pub fn parse(line: &str) -> Result<Cmd, String> {
     let dir = || arg.and_then(Dir::parse).ok_or_else(|| format!("{name} needs left|right|up|down"));
     match name {
         "pan" => Ok(Cmd::Pan(dir()?, words.next().and_then(|p| p.parse().ok()))),
+        "pan-smooth" => {
+            let n = |w: Option<&str>| w.and_then(|v| v.parse::<i32>().ok());
+            n(arg).zip(n(words.next())).map(|(x, y)| Cmd::PanSmooth(x, y)).ok_or_else(|| "pan-smooth needs <dx> <dy>".into())
+        }
         "look" => Ok(Cmd::Look(dir()?)),
         "move" => Ok(Cmd::Move(dir()?)),
         "center" => Ok(Cmd::Center),
@@ -49,8 +59,15 @@ pub fn parse(line: &str) -> Result<Cmd, String> {
             Some("row") => Ok(Cmd::Tidy(Tidy::Row)),
             Some("column") => Ok(Cmd::Tidy(Tidy::Column)),
             Some("grid") => Ok(Cmd::Tidy(Tidy::Grid)),
-            _ => Err("tidy needs row|column|grid".into()),
+            Some("pack") => Ok(Cmd::Tidy(Tidy::Pack)),
+            _ => Err("tidy needs row|column|grid|pack".into()),
         },
+        "distribute" => match arg {
+            Some("h") | Some("horizontal") => Ok(Cmd::Distribute(Axis::Horizontal)),
+            Some("v") | Some("vertical") => Ok(Cmd::Distribute(Axis::Vertical)),
+            _ => Err("distribute needs h|v".into()),
+        },
+        "fit" => Ok(Cmd::Fit),
         "zoom" => match (arg, words.next(), words.next()) {
             (Some("in"), None, None) => Ok(Cmd::Zoom(Action::In)),
             (Some("out"), None, None) => Ok(Cmd::Zoom(Action::Out)),
@@ -59,6 +76,11 @@ pub fn parse(line: &str) -> Result<Cmd, String> {
                 .map(|s| Cmd::Zoom(Action::Set(s))).ok_or_else(|| "zoom set needs a finite factor".into()),
             _ => Err("zoom needs in|out|set <factor>|reset".into()),
         },
+        "zoom-by" => arg
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|r| r.is_finite() && *r > 0.1 && *r < 10.0)
+            .map(Cmd::ZoomBy)
+            .ok_or_else(|| "zoom-by needs a positive ratio".into()),
         "home" => Ok(Cmd::Home),
         "back" => Ok(Cmd::Back),
         "camera" => {
@@ -71,6 +93,8 @@ pub fn parse(line: &str) -> Result<Cmd, String> {
             _ => Err("drag-start needs pan|edge".into()),
         },
         "drag-end" => Ok(Cmd::DragEnd),
+        "reload" => Ok(Cmd::Reload),
+        "version" => Ok(Cmd::Version),
         "status" => Ok(Cmd::Status),
         "state" => Ok(Cmd::State),
         "quit" => Ok(Cmd::Quit),

@@ -63,7 +63,9 @@ fn parked_window_moves_before_zoom_dispatch_and_missing_plugin_does_not_break_pa
             "ok",
         );
     });
-    let mut daemon = Daemon::new(Hypr::at(dir.clone()), Config::default());
+    let mut cfg = Config::default();
+    cfg.zoom_cursor = false;
+    let mut daemon = Daemon::new(Hypr::at(dir.clone()), cfg);
     let run = |d: &mut Daemon, cmd| d.handle(parse(cmd).unwrap());
     run(&mut daemon, "pan right 100").unwrap();
     run(&mut daemon, "zoom set 0.5").unwrap();
